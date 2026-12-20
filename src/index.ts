@@ -96,8 +96,7 @@ export class MyMCP extends McpAgent {
       async ({ tiles }) => {
         const out = await Promise.all(
           tiles.map(async ([zm, x, y]) => {
-            const s = "abcd"[(x + y) % 4];
-            const url = `https://${s}.basemaps.cartocdn.com/dark_all/${zm}/${x}/${y}.png`;
+            const url = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${zm}/${y}/${x}`;
             try {
               const r = await fetch(url, {
                 headers: { "User-Agent": "garmin-claude-mcp (personal training app)" },
@@ -109,7 +108,8 @@ export class MyMCP extends McpAgent {
               for (let i = 0; i < bytes.length; i += 0x8000) {
                 bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
               }
-              return { z: zm, x, y, png: btoa(bin) };
+              const mime = (r.headers.get("content-type") || "image/png").split(";")[0];
+              return { z: zm, x, y, mime, png: btoa(bin) };
             } catch (e) {
               return { z: zm, x, y, error: String(e) };
             }
