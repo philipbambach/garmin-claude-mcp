@@ -86,6 +86,40 @@ export class MyMCP extends McpAgent {
     );
 
     this.server.tool(
+      "getMapTiles",
+      {
+        tiles: z
+          .array(z.array(z.number()).length(3))
+          .max(16)
+          .describe("Map tiles as [zoom, x, y], at most 16"),
+      },
+      async ({ tiles }) => {
+        const out = await Promise.all(
+          tiles.map(async ([zm, x, y]) => {
+            const s = "abcd"[(x + y) % 4];
+            const url = `https://${s}.basemaps.cartocdn.com/dark_all/${zm}/${x}/${y}.png`;
+            try {
+              const r = await fetch(url, {
+                headers: { "User-Agent": "garmin-claude-mcp (personal training app)" },
+                cf: { cacheTtl: 2592000, cacheEverything: true },
+              } as any);
+              if (!r.ok) return { z: zm, x, y, error: r.status };
+              const bytes = new Uint8Array(await r.arrayBuffer());
+              let bin = "";
+              for (let i = 0; i < bytes.length; i += 0x8000) {
+                bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+              }
+              return { z: zm, x, y, png: btoa(bin) };
+            } catch (e) {
+              return { z: zm, x, y, error: String(e) };
+            }
+          }),
+        );
+        return { content: [{ type: "text", text: JSON.stringify({ tiles: out }) }] };
+      },
+    );
+
+    this.server.tool(
       "getWellness",
       { days: z.number().optional().describe("Days back, default 7") },
       async ({ days = 7 }) => {
