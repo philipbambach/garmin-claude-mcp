@@ -41,6 +41,51 @@ export class MyMCP extends McpAgent {
     );
 
     this.server.tool(
+      "getActivityStreams",
+      {
+        activityId: z.string().describe("Activity id from getRecentActivities, e.g. i225326835"),
+        step: z.number().optional().describe("Keep every Nth second, default 5"),
+      },
+      async ({ activityId, step = 5 }) => {
+        const types = "time,latlng,heartrate,distance,velocity_smooth,altitude";
+        const streams: any[] = await this.icu(
+          `/activity/${encodeURIComponent(activityId)}/streams.json?types=${types}`,
+        );
+        const get = (t: string) => (Array.isArray(streams) ? streams.find((s) => s.type === t) : null) || {};
+        const time: number[] = get("time").data || [];
+        const ll = get("latlng");
+        const lat: any[] = ll.data || [];
+        const lng: any[] = ll.data2 || [];
+        const hr: number[] = get("heartrate").data || [];
+        const dist: number[] = get("distance").data || [];
+        const spd: number[] = get("velocity_smooth").data || [];
+        const alt: number[] = get("altitude").data || [];
+        const n = Math.max(1, Math.floor(step));
+        const pts: any[] = [];
+        for (let i = 0; i < time.length; i += n) {
+          let la = lat[i], lo = lng[i];
+          if (Array.isArray(la)) [la, lo] = la;
+          if (la == null || lo == null) continue;
+          pts.push([
+            Math.round(la * 1e5) / 1e5,
+            Math.round(lo * 1e5) / 1e5,
+            hr[i] ?? null,
+            Math.round(dist[i] ?? 0),
+            Math.round((spd[i] ?? 0) * 100) / 100,
+            time[i],
+            alt[i] != null ? Math.round(alt[i] * 10) / 10 : null,
+          ]);
+        }
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({ id: activityId, cols: ["lat", "lng", "hr", "m", "mps", "s", "alt"], pts }),
+          }],
+        };
+      },
+    );
+
+    this.server.tool(
       "getWellness",
       { days: z.number().optional().describe("Days back, default 7") },
       async ({ days = 7 }) => {
